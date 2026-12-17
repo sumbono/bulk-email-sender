@@ -30,6 +30,62 @@ SMTP_PORT_SSL='465'            # port SSL langsung (default 465)
 
 ---
 
+## 🌐 Contoh Konfigurasi SMTP Provider
+
+Isi `SMTP_HOST` (dan port bila berbeda dari default) di file `.env` sesuai
+provider Anda. Beberapa contoh yang umum diketahui:
+
+| Provider | `SMTP_HOST` | Port | Catatan |
+|---|---|---|---|
+| **Zimbra — surel.brin.go.id** ✅ | `surel.brin.go.id` | 587 / 465 | **Sudah diuji** — akun `@brin.go.id` (lihat panduan di bawah) |
+| Gmail | `smtp.gmail.com` | 587 / 465 | Jika 2FA aktif, pakai **App Password** (bukan password biasa) |
+| Outlook / Office 365 | `smtp.office365.com` | 587 | Port 465 tidak didukung — pakai STARTTLS |
+| Yahoo Mail | `smtp.mail.yahoo.com` | 587 / 465 | Butuh **App Password** |
+| iCloud Mail | `smtp.mail.me.com` | 587 | Butuh **App Password** di appleid.apple.com |
+| Zoho Mail | `smtp.zoho.com` | 587 / 465 | Region tertentu: `smtp.zoho.com.au`, `smtp.zoho.eu` |
+| QQ Mail (Tiongkok) | `smtp.qq.com` | 587 / 465 | Butuh **Authorization Code** |
+| Yandex | `smtp.yandex.ru` | 587 / 465 | Butuh **App Password** |
+| SendGrid | `smtp.sendgrid.net` | 587 | Password = **API key** SendGrid |
+| Mailgun | `smtp.mailgun.org` | 587 | Password = SMTP password di dashboard |
+| Amazon SES | `email-smtp.<region>.amazonaws.com` | 587 | Contoh: `email-smtp.ap-southeast-1.amazonaws.com` |
+| Hosting cPanel / domain sendiri | `mail.domainanda.com` | 465 / 587 | Default cPanel; username = alamat email lengkap |
+
+> ⚠️ Port & kebijakan provider bisa berubah sewaktu-waktu — selalu cek
+> dokumentasi resmi provider Anda. Mulai dengan **dry-run**, lalu kirim
+> 1 email percobaan ke alamat sendiri sebelum massal.
+
+### 🔎 Panduan khusus: surel.brin.go.id (Zimbra BRIN)
+
+Untuk akun webmail BRIN (`*@brin.go.id`), langkah-langkahnya:
+
+1. **Pastikan akun aktif** — buka <https://surel.brin.go.id/> dan login
+   dulu menggunakan akun Anda (format: `nama@brin.go.id` + password webmail).
+   Jika belum bisa login di browser, script juga tidak akan bisa.
+2. **Isi file `.env`** dengan konfigurasi berikut:
+
+   ```env
+   EMAIL_USERNAME='nama_anda@brin.go.id'
+   EMAIL_PASSWORD='password_webmail_anda'
+   SMTP_HOST='surel.brin.go.id'
+   SMTP_PORT_STARTTLS='587'
+   SMTP_PORT_SSL='465'
+   ```
+
+3. **Uji koneksi** tanpa mengirim apa pun:
+
+   ```bash
+   python3 send_email.py --csv recipients_contoh.csv --content email_contoh.txt \
+          --subject "Tes" --dry-run
+   ```
+
+   Pastikan muncul `SMTP server : surel.brin.go.id:587` dan
+   `Login sebagai: nama_anda@brin.go.id`.
+4. **Kirim 1 email percobaan** ke alamat email Anda sendiri (bukan massal
+   dulu) untuk memastikan sampai ke inbox, bukan folder spam.
+5. Setelah itu, jalankan pengiriman massal sungguhan.
+
+---
+
 ## ✨ Fitur
 
 | Fitur | Keterangan |
