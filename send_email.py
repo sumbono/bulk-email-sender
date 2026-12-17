@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-send_email.py — Otomasi pengiriman email massal via webmail BRIN (Zimbra).
+send_email.py — Otomasi pengiriman email massal via server SMTP.
 
 ====================================================================
 APA INI?
 ====================================================================
 Script Python tanpa dependensi eksternal (hanya standard library)
-untuk mengirim email massal melalui server SMTP webmail BRIN
-(https://surel.brin.go.id/). Cocok untuk undangan, pengumuman, atau
-newsletter acara (mis. ICSEEBA 2027).
+untuk mengirim email massal melalui server SMTP apa pun (host & port
+diatur di file .env). Sudah diuji pada server Zimbra. Cocok untuk
+undangan, pengumuman, atau newsletter acara.
 
 ====================================================================
 FITUR
@@ -32,10 +32,12 @@ FITUR
 ====================================================================
 FILE YANG DIBUTUHKAN
 ====================================================================
-.env            Kredensial login (salin dari .env.example, lalu isi)
-                Format:
-                  EMAIL_USERNAME=akun@brin.go.id
-                  EMAIL_PASSWORD='password-anda'
+.env            Kredensial & konfigurasi SMTP (salin dari .env.example):
+                  EMAIL_USERNAME='akun_anda@example.com'
+                  EMAIL_PASSWORD='password_anda'
+                  SMTP_HOST='smtp.example.com'
+                  SMTP_PORT_STARTTLS='587'   # opsional
+                  SMTP_PORT_SSL='465'        # opsional
 recipients.csv  Daftar penerima. Contoh:
                   name,email
                   Budi Santoso,budi@example.com
@@ -56,8 +58,8 @@ subject.txt     Opsional — subjek dari file (alternatif --subject)
 ====================================================================
 CARA PAKAI (ringkas — lengkap di README.md)
 ====================================================================
-# 1. Siapkan kredensial (sekali saja):
-cp .env.example .env        # lalu isi EMAIL_USERNAME & EMAIL_PASSWORD
+# 1. Siapkan .env (sekali saja):
+cp .env.example .env        # lalu isi EMAIL_USERNAME, EMAIL_PASSWORD, SMTP_HOST
 
 # 2. Pratinjau tanpa mengirim:
 python3 send_email.py --csv recipients.csv --content email.html \\
@@ -73,10 +75,10 @@ python3 send_email.py --help
 ====================================================================
 CATATAN
 ====================================================================
-* KODE SUDAH DIUJI pada Zimbra (webmail BRIN, surel.brin.go.id):
-  login, kirim, & lampiran terbukti jalan. Provider SMTP lain
-  (Gmail, Outlook, dll.) BELUM diuji — sesuaikan SMTP_HOST dan
-  SMTP_PORT_STARTTLS/SMTP_PORT_SSL di bagian atas script.
+* KODE SUDAH DIUJI pada server Zimbra: login, kirim, & lampiran
+  terbukti jalan. Provider SMTP lain (Gmail, Outlook, dll.) BELUM
+  diuji — sesuaikan SMTP_HOST / SMTP_PORT_STARTTLS / SMTP_PORT_SSL
+  di file .env.
 * Jeda antar email diatur oleh konstanta MIN_DELAY / MAX_DELAY
   (default 4.0-5.0 detik) di bagian atas script.
 * Batas ukuran lampiran diatur MAX_ATTACH_SIZE_MB (default 20 MB).
@@ -103,13 +105,12 @@ from pathlib import Path
 # Konfigurasi default (bisa di-override lewat CLI)
 # ---------------------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent
-DEFAULT_CREDENTIAL_FILE = BASE_DIR / ".env"  # kredensial TIDAK di-hardcode di script
-SMTP_HOST = "surel.brin.go.id"
-SMTP_PORT_STARTTLS = 587   # STARTTLS
-SMTP_PORT_SSL = 465        # SSL langsung
+DEFAULT_CREDENTIAL_FILE = BASE_DIR / ".env"  # kredensial & konfigurasi SMTP di .env
 MIN_DELAY = 4.0            # detik, jeda minimum antar email (anti-spam)
 MAX_DELAY = 5.0            # detik, jeda maksimum antar email (anti-spam)
 MAX_RETRY = 2              # percobaan ulang maksimum per penerima
+# Host & port SMTP TIDAK di-hardcode — baca dari .env:
+#   SMTP_HOST (wajib), SMTP_PORT_STARTTLS (default 587), SMTP_PORT_SSL (default 465)
 
 # Kolom CSV yang diterima sebagai alamat email
 EMAIL_COLUMNS = ("email", "to", "alamat", "address", "mail")
@@ -132,24 +133,17 @@ REPORT_COLUMNS = ("email", "name", "subject", "status",
 # ---------------------------------------------------------------------------
 # Utilitas
 # ---------------------------------------------------------------------------
-def read_credentials(path: Path) -> tuple[str, str]:
-    """Baca username & password dari file .env format KEY=VALUE.
+def load_env(path: Path) -> dict[str, str]:
+    """Baca file .env format KEY=VALUE menjadi dict (kunci di-lowercase).
 
     Mendukung: baris kosong, komentar (#), prefix `export `, dan nilai
-    yang diapit tanda kutip (single/double). Kunci yang dikenali
-    (case-insensitive):
-
-      Username : EMAIL_USERNAME, SMTP_USERNAME, USERNAME, USER, EMAIL
-      Password : EMAIL_PASSWORD, SMTP_PASSWORD, PASSWORD, PASS
+    yang diapit tanda kutip (single/double).
     """
     if not path.is_file():
-        sys.exit(f"[ERROR] File kredensial tidak ditemukan: {path}\n"
+        sys.exit(f"[ERROR] File .env tidak ditemukan: {path}\n"
                  f"        Salin template lalu isi: cp .env.example .env")
 
-    user_keys = ("email_username", "smtp_username", "username", "user", "email")
-    pass_keys = ("email_password", "smtp_password", "password", "pass")
-
-    creds: dict[str, str] = {}
+    env: dict[str, str] = {}
     for raw in path.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
         if not line or line.startswith("#"):
@@ -162,17 +156,42 @@ def read_credentials(path: Path) -> tuple[str, str]:
         key, val = m.group(1).lower(), m.group(2).strip()
         if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
             val = val[1:-1]  # buang tanda kutip pembungkus
-        if key in user_keys and "username" not in creds:
-            creds["username"] = val
-        elif key in pass_keys and "password" not in creds:
-            creds["password"] = val
+        env.setdefault(key, val)
+    return env
 
-    username = creds.get("username", "")
-    password = creds.get("password", "")
+
+def read_credentials(env: dict[str, str]) -> tuple[str, str]:
+    """Ambil username & password dari hasil load_env().
+
+    Kunci yang dikenali (case-insensitive):
+      Username : EMAIL_USERNAME, SMTP_USERNAME, USERNAME, USER, EMAIL
+      Password : EMAIL_PASSWORD, SMTP_PASSWORD, PASSWORD, PASS
+    """
+    user_keys = ("email_username", "smtp_username", "username", "user", "email")
+    pass_keys = ("email_password", "smtp_password", "password", "pass")
+    username = next((env[k] for k in user_keys if env.get(k)), "")
+    password = next((env[k] for k in pass_keys if env.get(k)), "")
     if not username or not password:
-        sys.exit(f"[ERROR] EMAIL_USERNAME / EMAIL_PASSWORD tidak ditemukan di: {path}\n"
-                 f"        Pastikan formatnya: EMAIL_USERNAME=akun@brin.go.id")
+        sys.exit("[ERROR] EMAIL_USERNAME / EMAIL_PASSWORD tidak ditemukan di file .env\n"
+                 "        Pastikan formatnya: EMAIL_USERNAME='akun_anda@example.com'")
     return username, password
+
+
+def read_smtp_config(env: dict[str, str]) -> tuple[str, int, int]:
+    """Ambil konfigurasi SMTP dari .env -> (host, port_starttls, port_ssl).
+
+    SMTP_HOST wajib; port opsional (default 587 STARTTLS / 465 SSL).
+    """
+    host = env.get("smtp_host", "")
+    if not host:
+        sys.exit("[ERROR] SMTP_HOST belum diisi di file .env\n"
+                 "        Tambahkan baris: SMTP_HOST='smtp.example.com'")
+    try:
+        port_starttls = int(env.get("smtp_port_starttls", "587"))
+        port_ssl = int(env.get("smtp_port_ssl", "465"))
+    except ValueError:
+        sys.exit("[ERROR] SMTP_PORT_STARTTLS / SMTP_PORT_SSL harus berupa angka di .env")
+    return host, port_starttls, port_ssl
 
 
 def read_recipients(csv_path: Path) -> list[dict[str, str]]:
@@ -353,31 +372,36 @@ def build_message(
     return msg
 
 
-def connect_smtp(username: str, password: str) -> smtplib.SMTP:
-    """Coba STARTTLS (587) lebih dulu, lalu fallback SSL (465). Login langsung di sini."""
+def connect_smtp(username: str, password: str, host: str,
+                 port_starttls: int, port_ssl: int) -> smtplib.SMTP:
+    """Coba STARTTLS dulu, lalu fallback SSL. Login langsung di sini."""
     context = ssl.create_default_context()
 
     try:
-        server = smtplib.SMTP(SMTP_HOST, SMTP_PORT_STARTTLS, timeout=30)
+        server = smtplib.SMTP(host, port_starttls, timeout=30)
         server.ehlo()
         server.starttls(context=context)
         server.ehlo()
         server.login(username, password)
-        print(f"  Terhubung via {SMTP_HOST}:{SMTP_PORT_STARTTLS} (STARTTLS)")
+        print(f"  Terhubung via {host}:{port_starttls} (STARTTLS)")
         return server
     except Exception as e:
-        print(f"  STARTTLS gagal ({e}), mencoba SSL {SMTP_PORT_SSL}...")
+        print(f"  STARTTLS gagal ({e}), mencoba SSL {port_ssl}...")
 
-    server = smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT_SSL, timeout=30, context=context)
+    server = smtplib.SMTP_SSL(host, port_ssl, timeout=30, context=context)
     server.ehlo()
     server.login(username, password)
-    print(f"  Terhubung via {SMTP_HOST}:{SMTP_PORT_SSL} (SSL)")
+    print(f"  Terhubung via {host}:{port_ssl} (SSL)")
     return server
 
 
 def send_all(args: argparse.Namespace) -> None:
-    username, password = read_credentials(Path(args.credentials))
+    env = load_env(Path(args.credentials))
+    username, password = read_credentials(env)
+    smtp_host, smtp_port_starttls, smtp_port_ssl = read_smtp_config(env)
     print(f"Login sebagai: {username}")
+    print(f"SMTP server  : {smtp_host}:{smtp_port_starttls} "
+          f"(fallback SSL :{smtp_port_ssl})")
 
     recipients = read_recipients(Path(args.csv))
     if not recipients:
@@ -464,7 +488,8 @@ def send_all(args: argparse.Namespace) -> None:
         return
 
     # Koneksi & login sekali, lalu kirim per penerima dengan jeda 4-5 detik
-    server = connect_smtp(username, password)
+    server = connect_smtp(username, password, smtp_host,
+                          smtp_port_starttls, smtp_port_ssl)
     ok, failed = 0, []
     written: set[int] = set()  # indeks plan yang sudah tercatat di laporan
 
@@ -497,7 +522,8 @@ def send_all(args: argparse.Namespace) -> None:
                             server.quit()
                         except Exception:
                             pass
-                        server = connect_smtp(username, password)
+                        server = connect_smtp(username, password, smtp_host,
+                                              smtp_port_starttls, smtp_port_ssl)
 
             when = time.strftime("%Y-%m-%d %H:%M:%S")
             if last_err is None:
@@ -557,7 +583,7 @@ def send_all(args: argparse.Namespace) -> None:
 # ---------------------------------------------------------------------------
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
-        description="Kirim email massal via webmail BRIN (Zimbra) dengan jeda anti-spam 4-5 detik.")
+        description="Kirim email massal via server SMTP dengan jeda anti-spam 4-5 detik.")
     p.add_argument("--csv", required=True,
                    help="File CSV daftar penerima (kolom wajib: email; opsional: name, subject)")
     p.add_argument("--content", required=True,

@@ -1,8 +1,8 @@
 # 📧 send_email.py — Otomasi Kirim Email Massal via SMTP
 
-Skrip Python untuk mengirim email massal melalui server SMTP, dengan
-**pengujian nyata pada Zimbra** (webmail BRIN di
-<https://surel.brin.go.id/>). Dirancang untuk keperluan seperti
+Skrip Python untuk mengirim email massal melalui server SMTP apa pun
+(host & port diatur di file `.env`), dengan **pengujian nyata pada
+server Zimbra**. Dirancang untuk keperluan seperti
 undangan atau pengumuman acara (mis. ICSEEBA 2027), dengan perlindungan
 anti-spam dan lampiran file.
 
@@ -15,16 +15,15 @@ anti-spam dan lampiran file.
 
 | Provider | Status |
 |---|---|
-| **Zimbra** (diuji: webmail BRIN `surel.brin.go.id`) | ✅ **Sudah diuji nyata — login, kirim, lampiran OK** |
+| **Zimbra** (server yang dipakai pengembang) | ✅ **Sudah diuji nyata — login, kirim, lampiran OK** |
 | Provider SMTP lain (Gmail, Outlook, mail server sendiri, dll.) | 🚧 **Menyusul** — kode SMTP standar (STARTTLS/SSL), tapi belum diuji |
 
-Host & port SMTP ada di konstanta bagian atas `send_email.py` — mudah
-diubah untuk provider lain:
+Host & port SMTP diatur di file `.env` (lihat [`.env.example`](.env.example)):
 
-```python
-SMTP_HOST = "surel.brin.go.id"   # ganti, mis. "smtp.gmail.com"
-SMTP_PORT_STARTTLS = 587         # port STARTTLS (587 umum)
-SMTP_PORT_SSL = 465              # port SSL langsung (465 umum)
+```env
+SMTP_HOST='smtp.example.com'   # host SMTP provider Anda (WAJIB)
+SMTP_PORT_STARTTLS='587'       # port STARTTLS (default 587)
+SMTP_PORT_SSL='465'            # port SSL langsung (default 465)
 ```
 
 > ℹ️ Kontribusi pengujian provider lain sangat welcome!
@@ -78,8 +77,9 @@ cp .env.example .env
 Kemudian **edit `.env`** dan isi dengan akun webmail Anda:
 
 ```env
-EMAIL_USERNAME='akun_anda@brin.go.id'
+EMAIL_USERNAME='akun_anda@example.com'
 EMAIL_PASSWORD='password_anda'
+SMTP_HOST='smtp.example.com'
 ```
 
 **Aturan format file `.env`:**
@@ -97,6 +97,8 @@ EMAIL_PASSWORD='password_anda'
 |---|---|---|
 | Username | `EMAIL_USERNAME` | `SMTP_USERNAME`, `USERNAME`, `USER`, `EMAIL` |
 | Password | `EMAIL_PASSWORD` | `SMTP_PASSWORD`, `PASSWORD`, `PASS` |
+| Host SMTP | `SMTP_HOST` | — (wajib diisi) |
+| Port SMTP | `SMTP_PORT_STARTTLS`, `SMTP_PORT_SSL` | — (opsional; default 587 / 465) |
 
 **Verifikasi** — setelah terisi, jalankan dry-run. Jika muncul
 `Login sebagai: akun_anda@...`, berarti `.env` sudah terbaca dengan benar:
@@ -280,8 +282,8 @@ python3 send_email.py --csv recipients.csv --content email.html \
 
 Urutan pengiriman:
 
-1. Baca kredensial dari `.env` → login SMTP **sekali** ke `surel.brin.go.id`
-   (STARTTLS :587, fallback SSL :465)
+1. Baca kredensial & konfigurasi dari `.env` → login SMTP **sekali** ke
+   `SMTP_HOST` (STARTTLS, fallback SSL)
 2. Baca & validasi CSV (skip kosong, format invalid, duplikat)
 3. Kirim **satu per satu** dengan **jeda acak 4.0–5.0 detik** antar email
 4. Gagal? Retry maksimal 2x (dengan reconnect), lalu lanjut ke penerima berikutnya
@@ -294,8 +296,9 @@ MIN_DELAY = 4.0      # detik — jeda minimum antar email
 MAX_DELAY = 5.0      # detik — jeda maksimum antar email
 MAX_RETRY = 2        # percobaan ulang per penerima
 MAX_ATTACH_SIZE_MB   # batas ukuran lampiran (default 20 MB)
-SMTP_HOST            # default: surel.brin.go.id
 ```
+
+Host & port SMTP diatur di `.env` (`SMTP_HOST`, `SMTP_PORT_STARTTLS`, `SMTP_PORT_SSL`).
 
 **Tips menjaga reputasi pengirim:**
 
@@ -313,7 +316,8 @@ SMTP_HOST            # default: surel.brin.go.id
 | `File kredensial tidak ditemukan: .../.env` | Belum buat `.env`. Jalankan: `cp .env.example .env` lalu isi |
 | `EMAIL_USERNAME / EMAIL_PASSWORD tidak ditemukan` | Salah format di `.env`. Pastikan persis `EMAIL_USERNAME=...` dan `EMAIL_PASSWORD=...` |
 | `Kolom email tidak ditemukan di CSV` | Header CSV tidak punya kolom `email`/`to`/`alamat`. Cek baris pertama CSV |
-| `Authentication failed` saat login | Username/password salah, atau akun terkunci. Coba login dulu di <https://surel.brin.go.id/> |
+| `Authentication failed` saat login | Username/password salah, atau akun terkunci. Coba login dulu di webmail/portal email Anda |
+| `SMTP_HOST belum diisi di file .env` | Tambahkan `SMTP_HOST='smtp.example.com'` ke `.env` (lihat `.env.example`) |
 | `STARTTLS gagal ... mencoba SSL` | Informasi saja — script otomatis fallback ke port 465 |
 | Email masuk folder Spam penerima | Kurangi volume/hari, periksa konten, gunakan personalisasi `{name}`, kirim bertahap |
 | Lampiran ditolak server | Total > ~20 MB. Kecilkan file atau kirim via link (Google Drive dsb.) |
