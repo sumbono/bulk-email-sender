@@ -52,8 +52,9 @@ SMTP_PORT_SSL = 465              # port SSL langsung (465 umum)
 .
 ├── send_email.py          # Script utama
 ├── .env                   # Kredensial login (JANGAN dibagikan — sudah di-.gitignore)
-├── .env.example           # Template kredensial untuk dibagikan
+├── .env.example           # Template kredensial (format .env) untuk dibagikan
 ├── .gitignore             # Mencegah .env ikut ter-commit
+├── LICENSE                # Lisensi MIT
 ├── README.md              # Dokumen ini
 ├── recipients_contoh.csv  # Contoh format CSV penerima
 ├── email_contoh.html      # Contoh isi email HTML
@@ -65,21 +66,49 @@ SMTP_PORT_SSL = 465              # port SSL langsung (465 umum)
 
 ## 🚀 Panduan Penggunaan
 
-### Langkah 1 — Siapkan kredensial (sekali saja)
+### Langkah 1 — Siapkan file `.env` (sekali saja)
+
+Script **tidak menyimpan password di dalam kode** — kredensial dibaca dari
+file `.env`, formatnya didokumentasikan di [`.env.example`](.env.example):
 
 ```bash
 cp .env.example .env
 ```
 
-Lalu edit `.env` dan isi dengan akun webmail Anda:
+Kemudian **edit `.env`** dan isi dengan akun webmail Anda:
 
 ```env
 EMAIL_USERNAME='akun_anda@brin.go.id'
 EMAIL_PASSWORD='password_anda'
 ```
 
-> ⚠️ **Jangan bagikan `.env`** — file ini berisi password. `.gitignore` sudah
-> disiapkan agar file ini tidak ikut ter-commit ke Git.
+**Aturan format file `.env`:**
+
+| Aturan | Keterangan |
+|---|---|
+| Format baris | `KEY='nilai'` — tanda kutip `'` atau `"` bersifat opsional |
+| Komentar | Baris yang diawali `#` akan diabaikan |
+| Prefix `export` | `export EMAIL_USERNAME=...` juga dikenali |
+| Baris kosong | Diabaikan |
+
+**Kunci yang dikenali** (case-insensitive — cukup pakai kunci utama):
+
+| Fungsi | Kunci utama | Alias lain yang diterima |
+|---|---|---|
+| Username | `EMAIL_USERNAME` | `SMTP_USERNAME`, `USERNAME`, `USER`, `EMAIL` |
+| Password | `EMAIL_PASSWORD` | `SMTP_PASSWORD`, `PASSWORD`, `PASS` |
+
+**Verifikasi** — setelah terisi, jalankan dry-run. Jika muncul
+`Login sebagai: akun_anda@...`, berarti `.env` sudah terbaca dengan benar:
+
+```bash
+python3 send_email.py --csv recipients_contoh.csv --content email_contoh.txt \
+       --subject "Tes" --dry-run
+```
+
+> ⚠️ **Jangan bagikan `.env`** — file ini berisi password asli. `.gitignore`
+> sudah disiapkan agar file ini tidak ikut ter-commit ke Git. Yang **aman**
+> dibagikan adalah `.env.example` (template tanpa password sungguhan).
 
 ### Langkah 2 — Siapkan data
 
@@ -296,7 +325,7 @@ SMTP_HOST            # default: surel.brin.go.id
 
 Yang **boleh** dibagikan:
 
-- `send_email.py`, `README.md`, `.env.example`
+- `send_email.py`, `README.md`, `.env.example`, `LICENSE`
 - `recipients_contoh.csv`, `email_contoh.html`, `email_contoh.txt`
 - `.gitignore`
 
@@ -310,7 +339,7 @@ Checklist sebelum share:
 ```bash
 # 1. Pastikan .env tidak ikut ter-copy (atau hapus dulu isinya)
 # 2. Kirim hanya file yang diperlukan, contoh:
-zip -r email-sender.zip send_email.py README.md .env.example \
+zip -r email-sender.zip send_email.py README.md LICENSE .env.example \
     .gitignore recipients_contoh.csv email_contoh.html email_contoh.txt
 
 # 3. Teman Anda tinggal:
@@ -345,4 +374,4 @@ Bisa — tambahkan kolom `subject` di CSV (menimpa `--subject`).
 
 ## 📜 Lisensi
 
-Digunakan untuk keperluan internal. Sesuaikan dengan kebijakan institusi Anda.
+Proyek ini berlisensi **MIT** — lihat [LICENSE](LICENSE).
