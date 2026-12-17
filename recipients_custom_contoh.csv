@@ -1,0 +1,4 @@
+name,email,content,attachments,subject
+Budi Santoso,budi.santoso@example.com,email_contoh.html,GB-ITIKAF-BARENG-BANG-ISYA-DI-MADINAH-14D-OMAN.pdf,Undangan khusus untuk {name}
+Siti Aminah,siti.aminah@example.com,email_contoh.txt,,
+Andi Wijaya,andi.wijaya@example.com,,GB-ITIKAF-BARENG-BANG-ISYA-DI-MADINAH-14D-OMAN.pdf,Halo {name}

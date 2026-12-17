@@ -1,0 +1,17 @@
+# Kredensial — jangan pernah dibagikan
+.env
+
+# Legacy kredensial (sudah dimigrasi ke .env)
+email.txt
+
+# Artefak Python
+__pycache__/
+*.pyc
+
+# Artefak runtime (log & laporan hasil kirim)
+hasil_kirim_*.csv
+log_kirim_*.txt
+
+# File pribadi / tidak relevan untuk repo
+heavy-iron.jpeg
+GB-*.pdf
